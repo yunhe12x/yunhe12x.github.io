@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>周涵韬 · Hantao Zhou — AI 系统工程师简历</title>
+  <meta name="description" content="周涵韬的工程履历、技术工作、研究与开源贡献。">
+  <link rel="icon" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <link rel="stylesheet" href="resume.css">
+  <script src="../assets/main.js"></script>
+</head>
+<body>
+  <nav class="wrap" aria-label="简历"><a href="../#about">← 回到个人主页</a><button type="button" class="solid" data-print>打印或保存 PDF</button></nav>
+  <main class="wrap">
+    <header>
+      <div><h1>周涵韬 <span lang="en">Hantao Zhou</span></h1><p>AI 系统工程师　/　ML Systems Engineer</p></div>
+      <div class="links">
+        <a href="https://github.com/yunhe12x">github.com/yunhe12x ↗</a>
+        <a href="../#work">工程作品集 ↗</a>
+      </div>
+    </header>
+    <p class="summary">负责多模态与具身模型的预训练、中训练框架搭建，参与千卡异构平台建设。具备 Kubernetes 集群调度、容器网络与运行时、跨节点通信和性能分析经验。目前在美的研发机器人训练框架，优化多模态推理。</p>
+    <section>
+      <h2>工作与项目经历 <span>Experience</span></h2>
+      <article>
+        <h3>美的 · 上海全球创新总部 · AI 算法工程师 <small>2025.12 — 至今</small></h3>
+        <p>搭建机器人统一训练框架，支持模仿学习、离线与在线强化学习。负责 <a href="../systems/inference/vla.html">VLA 推理加速 ↗</a>，排查直接编译后的动作精度偏移。相对未开启 torch.compile 的原生推理，最终实现 <b>3 倍加速</b>。</p>
+      </article>
+      <article>
+        <h3>企业办公与运维智能体平台 · 合作项目 <small>2025.06 — 2025.12</small></h3>
+        <p>项目总架构师。基于 LangGraph 设计流程编排，分离会话状态、文件工作区和只读知识库，按部门与会话约束工具调用。另用 Rust 参考内核检验取消、检查点和丢失回执后的恢复语义。</p>
+      </article>
+      <article>
+        <h3>矩量无限科技 · 项目合作 <small>2025.03 — 2025.06</small></h3>
+        <p>大模型推理优化。针对长输入和高并发服务，消除冗余计算，协同优化请求分发与集群负载均衡。</p>
+      </article>
+    </section>
+    <section>
+      <h2>代表工程 <span>Selected systems</span></h2>
+      <article>
+        <h3><a href="https://yunhe12x.github.io/training-systems-fieldnotes/systems/cluster.html">GPU 集群与研究作业平台 ↗</a></h3>
+        <p>接入 Volcano 多机训练，核对节点分工、共享数据与 NCCL 网络配置。定位 DataLoader 多进程初始化引发的共享存储元数据争用。另用 <a href="https://yunhe12x.github.io/training-systems-fieldnotes/systems/cluster.html#scheduling">Rust 实验</a>验证配额、成组调度和 GPU 与网卡亲和性。</p>
+      </article>
+      <article>
+        <h3><a href="https://yunhe12x.github.io/training-systems-fieldnotes/">预训练与中训练框架 ↗</a></h3>
+        <p>参与千卡平台 NV／PPU 设备接入、跨设备张量通信、算子精度适配与 PB 级数据供给。<a href="https://yunhe12x.github.io/training-systems-fieldnotes/systems/training-101.html">工程复盘</a>对照 <a href="https://yunhe12x.github.io/training-systems-fieldnotes/systems/sources.html">Megatron、DeepSpeed 与 FSDP2</a> 的梯度归约、分片与恢复。</p>
+      </article>
+      <article>
+        <h3><a href="https://yunhe12x.github.io/post-training-101/?lang=zh#robotics">机器人后训练与并行采样 ↗</a></h3>
+        <p>在单卡双臂 USB 插入仿真中，对比 1、4、16 对机械臂的采样与更新。冻结 ACT 先验、训练共享残差头，首次达到 75% 留出成功率的训练时间中位数从 39.1 秒降至 6.5 秒，覆盖三个训练种子。</p>
+      </article>
+      <article>
+        <h3><a href="https://yunhe12x.github.io/sensor-to-token/">Sensor to First Token · 端侧软硬件协同 ↗</a></h3>
+        <p>将部分信号转换从 GPU 前移至 FPGA，与采集重叠，再通过零拷贝交给 NVIDIA Thor 推理。相较项目中的原厂直通路径，采集到首个 token 的延迟缩短约 40%。</p>
+      </article>
+      <article>
+        <h3><a href="../systems/inference/#measure">Wavefill · 长上下文推理优化 ↗</a></h3>
+        <p>基于 NInfer 改进 C++/CUDA 注意力内核。单张 RTX 5090、BF16 KV、64k 历史追加 128 token 的单请求对照中，增量注意力内核加速 3.42 倍，HTTP 首 token 延迟中位数从 192 ms 降至 162 ms。</p>
+      </article>
+    </section>
+    <section>
+      <h2>研究与开源 <span>Research &amp; open source</span></h2>
+      <p><a href="https://github.com/apache/tvm/pull/18398">Apache TVM #18398 ↗</a>　修复 CUDA 后端 8 位向量读写的丢位问题，已合入主分支。</p>
+      <p><a href="https://arxiv.org/abs/2406.10157">RoboGolf ↗</a>　参与真实场地的多模态数据构建、视觉语言模型微调与轨迹评估。</p>
+    </section>
+    <section>
+      <h2>教育与技术 <span>Background</span></h2>
+      <p>汉堡大学 · 计算机科学硕士，人工智能方向　/　北京邮电大学 · 智能科学与技术学士</p>
+      <p>C++ / CUDA、Rust、Python、Linux、Kubernetes、containerd、RDMA、PyTorch、Ray / KubeRay、Nsight</p>
+    </section>
+    <footer>yunhe12x.github.io/haokun12x.github.io/</footer>
+  </main>
+</body>
+</html>

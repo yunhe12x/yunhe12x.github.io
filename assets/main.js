@@ -1,40 +1,55 @@
-(function () {
-  var root = document.documentElement;
+(() => {
+  const root = document.documentElement;
+  const preference = matchMedia('(prefers-color-scheme: dark)');
+  try {
+    const saved = localStorage.getItem('theme');
+    if (saved === 'dark' || saved === 'light') root.dataset.theme = saved;
+  } catch {}
+  const dark = () => root.dataset.theme ? root.dataset.theme === 'dark' : preference.matches;
 
-  // Theme toggle: follows the system until the visitor picks one.
-  var toggle = document.querySelector('.theme-toggle');
-  if (toggle) {
-    toggle.addEventListener('click', function () {
-      var current = root.dataset.theme ||
-        (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-      var next = current === 'dark' ? 'light' : 'dark';
-      root.dataset.theme = next;
-      try { localStorage.setItem('theme', next); } catch (e) {}
-    });
-  }
-
-  // Hairline under the nav once the page scrolls.
-  var nav = document.querySelector('.nav');
-  var onScroll = function () { nav.classList.toggle('scrolled', window.scrollY > 8); };
-  window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
-
-  // Reveal on scroll.
-  var items = document.querySelectorAll('.reveal');
-  if (!('IntersectionObserver' in window)) {
-    items.forEach(function (el) { el.classList.add('in'); });
-  } else {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) {
-        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+  addEventListener('DOMContentLoaded', () => {
+    const theme = document.querySelector('.theme');
+    if (theme) {
+      function syncTheme() {
+        theme.classList.toggle('dark', dark());
+        theme.setAttribute('aria-label', dark() ? '切换到浅色' : '切换到深色');
+      }
+      syncTheme();
+      preference.addEventListener('change', syncTheme);
+      theme.addEventListener('click', () => {
+        root.dataset.theme = dark() ? 'light' : 'dark';
+        try { localStorage.setItem('theme', root.dataset.theme); } catch {}
+        syncTheme();
       });
-    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
-    items.forEach(function (el, i) {
-      el.style.transitionDelay = (i % 4) * 60 + 'ms';
-      io.observe(el);
-    });
-  }
+    }
+    document.querySelectorAll('[data-year]').forEach(el => el.textContent = new Date().getFullYear());
+    document.querySelector('[data-print]')?.addEventListener('click', () => window.print());
 
-  var year = document.getElementById('year');
-  if (year) year.textContent = new Date().getFullYear();
+    const aliases = { '#capabilities':'work', '#engineering':'work', '#experience':'about' };
+    const followAlias = () => {
+      const id = aliases[location.hash];
+      if (id && document.getElementById(id)) {
+        history.replaceState(null, '', '#' + id);
+        document.getElementById(id).scrollIntoView();
+      }
+    };
+    followAlias();
+    addEventListener('hashchange', followAlias);
+
+    const links = [...document.querySelectorAll('.menu a[href^="#"]')];
+    const sections = links.map(link => document.getElementById(link.hash.slice(1)));
+    if (!sections.length) return;
+    let active = -1;
+    function highlight() {
+      const next = window.innerHeight + scrollY >= root.scrollHeight - 4
+        ? sections.length - 1 : sections.findLastIndex(el => el && el.getBoundingClientRect().top < 180);
+      if (next === active) return;
+      if (links[active]) links[active].removeAttribute('aria-current');
+      if (links[next]) links[next].setAttribute('aria-current', 'location');
+      active = next;
+    }
+    addEventListener('scroll', highlight, { passive:true });
+    addEventListener('resize', highlight);
+    highlight();
+  });
 })();

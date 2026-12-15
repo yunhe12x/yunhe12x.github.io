@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>美的 VLA 推理加速 · 编译后，动作为什么变了？ — 周涵韬</title>
+  <meta name="description" content="相对未编译的原生推理，VLA 推理加速 3 倍。沿 PyTorch Profiler、hook、Nsight Systems、Triton 和 Nsight Compute 排查动作漂移，附 CPU 与 GPU 复算。">
+  <link rel="icon" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <link rel="stylesheet" href="vla.css">
+  <script src="../../assets/main.js"></script>
+  <script defer src="vla-data.js"></script>
+  <script defer src="vla.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#profile">跳到排查过程</a>
+  <header class="mast">
+    <div class="wrap bar">
+      <a href="./#vla" class="identity"><img src="../../assets/favicon.svg" width="30" height="30" alt=""><b>周涵韬</b><span>← 推理与端侧</span></a>
+      <nav class="menu" aria-label="案例目录"><a href="#profile">定位耗时</a><a href="#drift">追查漂移</a><a href="#tail">注意力边界</a><a href="#repair">快路径</a><a href="#verify">验收</a></nav>
+      <div class="actions"><a class="out" href="../../#inference">主页 ↗</a>
+        <button class="theme" type="button" aria-label="切换深浅色"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20.6 14A9 9 0 0 1 10 3.4 9 9 0 0 0 20.6 14Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g></svg></button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap vla">
+    <header class="opening">
+      <div>
+        <p class="kicker">美的　/　Vision · Language · Action</p>
+        <h1>推理快了，<br>动作为什么变了？</h1>
+        <p class="deck">我在美的负责 VLA 推理加速。直接用 <code>torch.compile</code> 时，模型输出的动作出现了精度偏移。后来的实现把前缀编码和逐步去噪拆成独立的 CUDA Graph，复用固定计算，也保留了逐步核对动作的入口。</p>
+      </div>
+      <aside class="result-box">
+        <div class="label">项目结果　/　VLA 推理</div>
+        <strong>3<em>×</em></strong>
+        <p>相对未开启 <code>torch.compile</code> 的原生推理</p>
+        <div class="rule"></div>
+        <p class="fine">这是项目整体加速结果。单独开启编译只是其中一组对照。公开材料未拆分每项优化的贡献。</p>
+      </aside>
+    </header>
+    <figure class="route">
+      <figcaption>跟着一次动作请求走 <span>π0.5 快路径示例</span></figcaption>
+      <ol>
+        <li><small>01　/　观测</small><b>三路图像与状态</b><span>固定帧号、单位、初始噪声</span></li>
+        <li><small>02　/　前缀</small><b>视觉与语言编码</b><span>有效长度、位置与 KV</span></li>
+        <li><small>03　/　迭代</small><b>逐步更新动作</b><span>比较每一步的输入和输出</span></li>
+        <li><small>04　/　交付</small><b>14 维动作序列</b><span>反归一化、接缝与实际执行</span></li>
+      </ol>
+    </figure>
+    <p class="scope"><b>复盘范围</b>　我依据<a href="#repair">快路径实现</a>重建排查过程。由于缺少当时的完整 trace，无法锁定漂移的唯一根因。下文用两组构造输入，分别检验<a href="#cpu">逐步舍入</a>和<a href="#tail">注意力漏写</a>会留下什么迹象。</p>
+    <section id="profile">
+      <div class="eyeline"><b>01</b> 从请求时间线缩到一个算子</div>
+      <h2>先找到机器人在等的那段时间</h2>
+      <p class="lead">假如一条请求中有 10 次去噪，GPU 时间线上有 10 段空白。直接优化最长的矩阵乘法，能让动作更早交付吗？要先分清 GPU 在等待下一次发射、数据搬运，还是来自另一个流的依赖。</p>
+      <div class="double">
+        <article><h3>固定同一条请求</h3><p>保存同一份已解码图像、相机顺序、状态向量、提示词 ID、有效掩码、初始噪声、去噪步数和上一块动作前缀。用 <code>eval()</code> 固定行为。先让原生实现自己重复两次，估计它本身的波动。</p></article>
+        <article><h3>留下两只时钟</h3><p>主机时钟从接收观测量到动作可交付。设备事件测同一 CUDA 流上的工作。多流时先让结束事件所在流等齐相应分支。冷启动、首次编译和图捕获单列，预热后再统计稳态分位数。</p></article>
+      </div>
+      <div class="workbench tools">
+        <div class="board-head"><h3>现在需要哪一份证据？</h3><span>工具选择 · 复测方案</span></div>
+        <div class="tools-layout">
+          <div class="tools-list" role="group" aria-label="选择诊断工具">
+            <button data-tool="prof" aria-pressed="true"><small>01</small>PyTorch Profiler</button>
+            <button data-tool="nsys" aria-pressed="false"><small>02</small>Nsight Systems</button>
+            <button data-tool="hook" aria-pressed="false"><small>03</small>Hook 与编译分层</button>
+            <button data-tool="triton" aria-pressed="false"><small>04</small>Triton 调试</button>
+            <button data-tool="ncu" aria-pressed="false"><small>05</small>Nsight Compute</button>
+          </div>
+          <div class="tool-body">
+            <article data-panel="prof">
+              <h3>每一步重复做了哪些工作？</h3>
+              <p>给 <code>preprocess</code>、<code>prefix</code>、<code>denoise/k</code>、<code>decode</code> 四段加 <code>record_function</code>。预热后只取少量请求。按输入形状分组，先看调用频次和自身耗时，再展开到调用栈。</p>
+              <pre><code>from torch.profiler import profile, record_function
+from torch.profiler import ProfilerActivity as A
+with profile(activities=[A.CPU, A.CUDA],
+             record_shapes=True, with_stack=True) as p:
+    with record_function("denoise/3"):
+        y = step(x, condition)
+p.export_chrome_trace("one_step.json")</code></pre>
+              <p><b>如何排除误判</b>　<code>_to_copy</code> 增多可能来自 dtype 转换或布局调整。关联输入、输出设备和相邻操作再判断。父子事件的总耗时不能直接相加。关闭 shape 和栈采集后再独立计时。</p>
+              <a href="https://docs.pytorch.org/docs/2.8/profiler.html">Profiler 的采集开销与接口 ↗</a>
+            </article>
+            <article data-panel="nsys" hidden>
+              <h3>GPU 的空白发生在谁之前？</h3>
+              <p>用 NVTX 标记请求序号和去噪步号，把 CPU 线程、CUDA API、各条 stream、Memcpy 和 kernel 放在一起看。CPU 发射很晚时查 Python 调度和同步。发射已经完成却迟迟没执行时，回查前序任务、事件等待和流间依赖。</p>
+              <pre><code>nsys profile --trace=cuda,nvtx,osrt \
+  -o vla_steps python replay_gpu.py</code></pre>
+              <p><b>下一次实验</b>　保留相同计算与输入，只把固定形状步骤录为 CUDA Graph。若 kernel 自身时间近似不变而发射间隙缩短，再用关闭采集的交付时间检验收益。命令示意中的 replay_gpu.py 代表模型回放入口。</p>
+              <a href="https://docs.nvidia.com/nsight-systems/UserGuide/index.html">Nsight Systems · 时间线与 NVTX ↗</a>
+            </article>
+            <article data-panel="hook" hidden>
+              <h3>哪一段输出最先偏离原生结果？</h3>
+              <p>先在原生模型挂少量前向 hook。记录模块名、步号、shape、stride、dtype 和独立快照。复用缓冲区会在下一步被覆盖，<code>detach()</code> 后还要 <code>clone()</code>。只对可疑层保留张量，离开计时区再搬回 CPU。</p>
+              <pre><code>def save(m, args, out):
+    snapshots.append(out.detach().clone())
+handle = block.register_forward_hook(save)
+try:
+    run_reference()
+finally:
+    handle.remove()</code></pre>
+              <p><b>防止观测改变行为</b>　在编译图里插 hook 可能改变融合与图边界。把待查子图独立出来，传入同一份原生中间量。比较原始无 hook 版本与带探针版本，能复现再继续二分。</p>
+              <a href="https://docs.pytorch.org/docs/2.8/generated/torch.nn.Module.html#torch.nn.Module.register_forward_hook">PyTorch · forward hook ↗</a>
+            </article>
+            <article data-panel="triton" hidden>
+              <h3>内核读到的地址和有效范围对吗？</h3>
+              <p>固定一行 logits、实际 stride 和 mask，比较 1,023、1,024、1,025 与 1,028 列。换两种不同的输出缓冲初值。如果合法输出随旧值变化，先检查覆盖范围、写掩码和跨流依赖。</p>
+              <pre><code>tl.static_assert(BLOCK &gt;= E + D)
+col = tl.arange(0, BLOCK)
+valid = (col &lt; live) | ((col &gt;= E) &amp; (col &lt; E+D))
+x = tl.load(row + col, mask=valid, other=-float("inf"))
+tl.store(out + col, tl.softmax(x), mask=col &lt; E+D)</code></pre>
+              <p>这段示例假设行内连续、至少有一个有效 key，BLOCK、E、D 为编译期常量。<code>TRITON_INTERPRET=1</code> 可用小张量核对索引，遇到 BF16 支持限制先用 FP32。用 <code>TRITON_DEBUG=1</code> 启用 <code>tl.device_assert</code>，检查运行时的有效长度。解释执行不能证明 GPU 上无并发问题。</p>
+              <a href="https://triton-lang.org/main/programming-guide/chapter-3/debugging.html">Triton · 解释执行与设备断言 ↗</a>
+            </article>
+            <article data-panel="ncu" hidden>
+              <h3>覆盖修正后，代价落在哪里？</h3>
+              <p>只选中已经确认的热点 kernel，在相同输入上比较完整块和分块归约。查看 Launch Statistics、Occupancy、Memory Workload Analysis、Warp State Statistics，核对寄存器、局部内存、实际 DRAM 流量与停顿。</p>
+              <pre><code>ncu --section LaunchStats --section Occupancy \
+    --section MemoryWorkloadAnalysis \
+    --kernel-name regex:softmax --launch-count 1 \
+    python replay_gpu.py</code></pre>
+              <p><b>判据</b>　块宽翻倍可能增加寄存器压力。若 occupancy 降低但实际执行更快，保留小型端到端对照。计数器多轮 replay 会改变运行开销，最终收益用无 profiler 的同口径测试确认。命令中的名称需与实测 kernel 对应。</p>
+              <a href="https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html">Nsight Compute · 指标和重放 ↗</a>
+            </article>
+          </div>
+        </div>
+      </div>
+      <details><summary>编译后，如何确认对比的还是同一段工作？</summary>
+        <p>在同一输入上顺序对照原生执行、<code>backend="eager"</code>、<code>"aot_eager"</code>、<code>"inductor"</code> 和单独的图重放。每次保留输出、实际命中的分支和首次漂移位置。前两条编译路径通过而 Inductor 偏离时，优先抽出生成代码中的融合与写回操作，仍需在同一输入上确认。</p>
+        <p>另开诊断进程设置 <code>TORCH_LOGS="graph_breaks,recompiles,guards"</code>，按输入长度对齐重编译和时延尖峰。图断裂能解释性能变化，直接把数值偏移归因给它则缺少证据。</p>
+        <a href="https://docs.pytorch.org/docs/2.8/torch.compiler_troubleshooting.html">编译器逐层排查 ↗</a>　<a href="https://docs.pytorch.org/docs/2.8/torch.compiler_profiling_torch_compile.html">读编译后的 Profiler 事件 ↗</a>
+      </details>
+    </section>
+    <section id="drift">
+      <div class="eyeline"><b>02</b> 把单步误差和反馈累积拆开</div>
+      <h2>第十步偏了，问题一定出在第十步吗？</h2>
+      <p class="lead">模型每次根据当前动作状态再做一次修正。下一步会读回上一步的结果。只对比最终动作块，就看不出是某一步骤本身算错，还是连续回写时把小误差带到了下一步。</p>
+      <div class="double">
+        <article><h3>同输入对照</h3><p>每一步把原生路径产生的状态同时交给两套算子，比较两边这一步的输出。只看这一步新引入的偏移。</p><code>δₖ = F快(x原ₖ) − F原(x原ₖ)</code></article>
+        <article><h3>独立滚动</h3><p>两条路径只在起点共享同一份噪声，此后各自使用自己的状态。比较到第 k 步为止已经积累了多少偏移。</p><code>eₖ₊₁ = F快(x快ₖ) − F原(x原ₖ)</code></article>
+      </div>
+      <div class="workbench" id="cpu">
+        <div class="board-head"><h3>十步动作更新的两种误差</h3><span>CPU 实测 · PyTorch 2.8</span></div>
+        <p>固定 60 × 14 的输入。每步执行矩阵乘法、加条件、tanh 和残差更新。用独立参考 hook 拷贝每步状态，预热后用 Profiler 统计一次完整滚动中的算子次数。</p>
+        <div class="choices" role="group" aria-label="对比执行路径">
+          <button data-path="native" aria-pressed="false">原生</button><button data-path="eager" aria-pressed="false">Dynamo</button><button data-path="aot_eager" aria-pressed="false">AOT eager</button><button data-path="round" aria-pressed="true">注入 BF16 写回</button><button data-path="repair" aria-pressed="false">保留 FP32 状态</button>
+        </div>
+        <div class="experiment">
+          <div>
+            <div class="legend"><span>同输入</span><span>独立滚动</span><small>最大绝对误差</small></div>
+            <svg id="drift-plot" role="img" viewBox="0 0 480 218" aria-label="第 1 至 10 步的同输入误差与独立滚动误差，两者使用固定纵轴"></svg>
+            <label class="slider" for="step">查看第几步 <output id="step-label" for="step">10 / 10</output></label>
+            <input id="step" type="range" min="1" max="10" value="10">
+          </div>
+          <div class="measurements" aria-live="polite">
+            <div><span>同输入 · 最大误差</span><b id="local-max"></b></div>
+            <div><span>独立滚动 · 最大误差</span><b id="roll-max"></b></div>
+            <div><span>独立滚动 · 平均绝对误差</span><b id="roll-mae"></b></div>
+            <div><span>最大差异坐标 · 从 0 编号</span><b id="roll-index"></b></div>
+            <div><span>全程 aten::mm</span><b id="mm"></b></div>
+            <div><span>全程 aten::_to_copy</span><b id="copies"></b></div>
+          </div>
+        </div>
+        <div class="signed-error" id="signed-error">
+          <h3>把误差拆到同一个坐标</h3>
+          <p>取这一步独立滚动时偏差最大的坐标。先把原生状态喂给快路径，再把输入换回快路径自己的状态。两次输出之差就是先前偏差经当前步骤传来的影响。</p>
+          <div class="grid-stats">
+            <div><span>同输入引入</span><b id="fresh"></b></div>
+            <div><span>先前状态传入</span><b id="propagated"></b></div>
+            <div><span>合计 · 带符号</span><b id="total"></b></div>
+          </div>
+          <p id="signed-reading" role="status"></p>
+        </div>
+        <p class="finding" id="cpu-finding" role="status"></p>
+        <details><summary>为什么选择这个反例？</summary>
+          <p>实验明确插入 <code>x.bfloat16().float()</code>，把中间值经历的舍入独立出来。还原为 FP32 后再次运行相同 AOT 路径。这个反例能说明反复回写的影响，不能据此断言编译器自行插入了降精度操作。</p>
+          <p>本机 CPU 只测了原生、Dynamo 的 eager 后端和 aot_eager。这里没有执行完整 VLA 权重或 GPU Inductor。数字是归一化张量误差，不能直接换算为机械臂角度。<a href="#reproduce">下载脚本和原始测量值 ↓</a></p>
+        </details>
+      </div>
+      <p>如果同输入下的差异从第一步就存在，先沿该步的归一化、注意力、动作投影与残差写回逐个对照。如果同输入稳定，独立滚动却不断偏离，下一次实验只提高状态和步长乘加精度，保留其他低精度矩阵乘法。最后还要测新增带宽成本与实际动作误差。</p>
+    </section>
+    <section id="tail">
+      <div class="eyeline"><b>03</b> 从输出异常追到四列权重</div>
+      <h2>概率加起来约等于 1，怎么还会读错？</h2>
+      <p class="lead">项目快路径里有一个已修正的边界。三路视觉输入各占 256 个位置，文本预留 200 个位置。动作块从固定偏移 968 开始。一次预测 60 步，解码注意力实际要覆盖 1,028 列。</p>
+      <p>原先固定的 1,024 列只覆盖到索引 1,023。最后四列没有参与归一化，输出缓冲的对应位置也没有被这次调用写入。若旧值恰好为零，前 1,024 列仍能单独归一化成功。只验概率和会漏掉错误。</p>
+      <div class="workbench" id="coverage">
+        <div class="board-head"><h3>检查最后八列</h3><span id="gpu-label">独立 GPU 实验</span></div>
+        <p>把最后四个 key 的相对权重放大到 64，其余有效位置为 1。令 V 只有最后四个位置为 1，其他为 0。注意力输出恰好等于最后四列的概率之和。</p>
+        <div class="inputs">
+          <label>实际文本长度<select id="prompt"><option>32</option><option selected>128</option><option>200</option></select></label>
+          <label>动作步数 D<select id="horizon"><option>55</option><option>56</option><option>57</option><option selected>60</option><option>64</option></select></label>
+          <label>写入前的旧值<select id="fill"><option value="0">全零</option><option value="0.00390625">每列 1/256</option></select></label>
+        </div>
+        <div class="choices" role="group" aria-label="选择覆盖范围">
+          <button data-cover="partial" aria-pressed="true">固定覆盖 1,024 列</button><button data-cover="full" aria-pressed="false">按物理长度扩展</button>
+        </div>
+        <p id="address"></p>
+        <div class="tail-cells" id="columns"></div>
+        <div class="grid-stats">
+          <div><span>概率和</span><b id="mass"></b></div>
+          <div><span>输出 · GPU</span><b id="observed"></b></div>
+          <div><span>输出 · 解析值</span><b id="reference"></b></div>
+          <div><span>未写入列</span><b id="omitted"></b></div>
+        </div>
+        <p id="gpu-finding" class="finding" role="status"></p>
+        <details><summary>怎样核对 GPU 结果和项目修复的对应关系？</summary>
+          <p>有效前缀 L = 768 + 文本长度，物理前缀 E = 968。前缀中 L 到 E 之间的填充不参与 softmax。理想输出是 <code>256 / (L + D − 4 + 256)</code>。以 128 个文本位置和 60 步为例，理论结果约为 0.211921。</p>
+          <p>独立复现通过 NVRTC 编译一行 FP32 CUDA 归约，固定 256 个线程，只改变逻辑覆盖宽度。每次都用已知值预填缓冲区。三种文本长度、五种动作长度、两种覆盖方式和两种旧值共 60 组，脚本对所有输出列逐个断言。这里控制的是覆盖范围，没有执行原项目 Triton 内核。</p>
+          <p>本例与直接使用 <code>torch.compile</code> 后的精度偏移有不同的证据来源。只有在当时的模型、代码和输入上分别重放，才能判断它们有没有共同原因。</p>
+        </details>
+      </div>
+      <h3>最有辨识力的三个对照</h3>
+      <ol class="checks">
+        <li><b>把 56 步改为 57 步</b><p>固定前缀，保持相同取值规则。物理长度从 1,024 变成 1,025。若误差从这里突然出现，优先核对最后一个 tile 的覆盖和 store 掩码。</p></li>
+        <li><b>只缩短提示词</b><p>有效位置减少，动作块的存储偏移仍是 968。若按实际长度决定解码块宽度，提示词越短反而越容易以为已经覆盖全部 key。位置编码需要有效长度，内存寻址要看物理跨度。</p></li>
+        <li><b>只改变旧缓冲</b><p>模型、输入和计算次序不变，先用零再用 1/256 预填。如果两次输出不同，说明结果读到了当前请求以外的状态。清零只能消除历史依赖，补不回漏掉的注意力权重。</p></li>
+      </ol>
+    </section>
+    <section id="repair">
+      <div class="eyeline"><b>04</b> 保留哪些优化</div>
+      <h2>能预先做完的工作，为什么要每次做？</h2>
+      <p class="lead">快路径的关键是找到不随请求变化的计算，再给变化的部分留下明确的入口。下面三处都能在推理适配实现里找到。它们的收益没有单独计量，不能相加得到 3 倍。</p>
+      <ol class="checks fixes">
+        <li><b>前缀与每一步分开录图</b><div><p>把图像和提示词嵌入拷进固定缓冲，前缀图每个请求只回放一次。再按顺序回放逐步去噪图，每步结束时仍可处理前缀引导。固定的是地址和图结构，当前请求的图像与 KV 必须更新。</p><p>变短的提示词要清空旧尾部并重写有效长度。动作位置编码按有效前缀更新。回传结果若跨请求持有，要先拷出独立快照。对照用长、短、长三次请求检查是否串值。<a href="https://docs.pytorch.org/docs/2.8/notes/cuda.html#cuda-graphs">CUDA Graph 的静态地址要求 ↗</a></p></div></li>
+        <li><b>按去噪步数缓存时间条件</b><div><p>当权重、时间网格和步数固定时，每层的时间调制向量不依赖新图像。先算好每一步的条件，把固定步长 Δt 并入动作输出投影，复用同一组预计算结果。切换步数时选另一套缓存，权重或精度变化时重新准备。</p><p>在实数域里，<code>Δt · (xW + b)</code> 与 <code>x(Δt W) + Δt b</code> 相同。低精度下提前舍入权重可能改变结果。验收时把这项改写单独开关，固定 x 检查投影结果，再对照完整滚动。</p></div></li>
+        <li><b>按物理长度修正解码范围</b><div><p>按 <code>max(1024, next_power_of_2(E + D))</code> 选择覆盖宽度。1,028 列需要 2,048 的逻辑块，越界列由掩码排除。前缀编码有自己的长度检查。适配代码复用了开源 Triton 算子，图组织、缓存和边界处理需要结合模型形状核对。</p><p>若逻辑块变宽后寄存器压力过大，可比较分块在线归约。先验证每块的最大值、分母和加权分子都按同一尺度合并，再决定是否值得增加复杂度。<a href="https://triton-lang.org/main/getting-started/tutorials/02-fused-softmax.html">Triton softmax 示例 ↗</a>　<a href="https://yunhe12x.github.io/training-systems-fieldnotes/systems/precision.html#incident">分块归约推导 ↗</a></p></div></li>
+      </ol>
+      <aside class="scope"><b>什么时候回退？</b>　实际的实时动作引导有的需要在去噪中求输入梯度，有的直接按前缀混合。整段编译、推理模式和引导方式不能随意互换。遇到未覆盖的步数、布局或引导模式，应退到已验证的实现，再补对照。<a href="https://yunhe12x.github.io/training-systems-fieldnotes/systems/parity.html#vjp">查看输入梯度丢失的反例 ↗</a></aside>
+    </section>
+    <section id="verify">
+      <div class="eyeline"><b>05</b> 交付前的最后一次对照</div>
+      <h2>前八步一致，第九步有跳变，能过吗？</h2>
+      <p class="lead">在一组独立的动作前缀回放中，32 对样本的前八帧都能锁到与参考前缀一致。到了第九帧，接缝处的角度差中位数却有 9.8°，P95 达到 16.6°。只验前八帧，会漏掉控制器开始采用新动作的那个时刻。</p>
+      <div class="double">
+        <article><h3>会不会是前缀拼接本身出错？</h3><p>把输入前缀换成模型自身生成的对应片段。接缝缩小到约 0.5°。这削弱了拼接逻辑必然制造大跳变的解释。</p></article>
+        <article><h3>是初始噪声还是观测改变了？</h3><p>保持观测不变，只换五个随机种子，差异约 2°。相邻两次请求的模型输出却可相差 18° 至 22°。下一轮优先回放观测变化和动作衔接，不能只增加前缀约束强度。</p></article>
+      </div>
+      <p class="fine">这是另一组离线前缀引导诊断。它说明验收为什么要覆盖交界处，不是那次编译漂移的误差值。</p>
+      <div class="gates">
+        <article><span>01 / 张量</span><h3>第一处不同在哪里？</h3><p>比较掩码、位置、KV、每步速度和回写状态。记录最大绝对误差、分位数、对应样本与具体坐标。对几乎为零的值单看相对误差容易失真。</p></article>
+        <article><span>02 / 动作</span><h3>偏移会被执行吗？</h3><p>按同一份统计量反归一化，分别看双臂关节、夹爪、已采纳区间与跨块接缝。轨迹对齐到实际采样时间，防止把一帧时差认作模型误差。</p></article>
+        <article><span>03 / 任务</span><h3>同一任务仍能完成吗？</h3><p>先离线回放，再按初始姿态和接触阶段配对验证。独立报告成功率、失败类型、动作交付时间与长尾。不能把算子加速直接折算成任务周期缩短。</p></article>
+      </div>
+      <p>性能复测以未编译原生推理为起点，保持模型、输入、动作长度和去噪步数一致。分别比较直接编译、局部快路径与完整优化版本。如果速度改善但动作验收未过，优先撤回首个不一致模块，其他通过对照的优化可以单独保留。</p>
+      <details id="reproduce"><summary>复算 CPU 与 GPU 两组实验</summary>
+        <p>网页读取的是独立脚本保存的数值。CPU 对照使用 Python 3.12、PyTorch 2.8.0+cpu。GPU 实验用 CUDA Driver API 与 NVRTC 12.8 单独执行，不需要 PyTorch 的 GPU 构建或模型权重。两组实验均未接入机器人。</p>
+        <pre><code>python -m pip install torch==2.8.0
+python vla_replay.py
+# 如有兼容的 NVIDIA GPU 和驱动
+python -m pip install nvidia-cuda-nvrtc-cu12==12.8.93
+python vla_replay.py --gpu --output vla-data.js</code></pre>
+        <p>脚本用 256 线程遍历一行。实际复算在 Windows x64 上完成。Profiler 只采集 CPU 事件。Nsight、Triton 和完整模型上的复测步骤供技术对照，页面不包含公司内部 profiler 报告。</p>
+      </details>
+      <div class="links"><a href="vla_replay.py" download>下载复算脚本 ↓</a><a href="vla_replay.py">查看实现 ↗</a><a href="vla-data.js">全部原始数值 ↗</a><a href="https://github.com/Dexmal/realtime-vla">开源算子来源 ↗</a></div>
+    </section>
+    <footer><a href="./#sensor">再往前看 · 传感器交付 →</a><a href="./#measure">换一个负载 · Wavefill →</a><a href="https://yunhe12x.github.io/post-training-101/?lang=zh#episode">回到训练 · 策略版本 →</a><a href="#top">回到开头 ↑</a></footer>
+  </main>
+</body>
+</html>

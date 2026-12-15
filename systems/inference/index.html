@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>高性能推理与端侧硬件 · 美的 VLA、Sensor to First Token 与 Wavefill — 周涵韬</title>
+  <meta name="description" content="从美的 VLA 推理加速与动作漂移，到传感器与 Thor 的输入交付，再到长对话的增量注意力。用三个项目拆解加速、误差和验收。">
+  <link rel="icon" href="../../assets/favicon.svg">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <link rel="stylesheet" href="inference.css">
+  <script src="../../assets/main.js"></script>
+  <script defer src="../../assets/diagrams.js"></script>
+  <script src="measurements.js" defer></script>
+  <script src="inference.js" defer></script>
+</head>
+<body id="top" class="inference">
+  <a class="skip" href="#vla">跳到工程案例</a>
+  <header class="mast">
+    <div class="wrap bar">
+      <a class="identity" href="../../#inference" aria-label="返回周涵韬的代表工程"><img alt="" src="../../assets/favicon.svg" width="30" height="30"><b>周涵韬</b><span>← 代表工程</span></a>
+      <nav class="menu" aria-label="推理专题"><a href="#vla">美的 VLA</a><a href="#sensor">端侧硬件</a><a href="#wavefill">Wavefill</a><a href="#measure">请求实测</a><a href="#verify">验算</a></nav>
+      <div class="actions">
+        <a class="out" href="https://github.com/yunhe12x">GitHub ↗</a>
+        <button class="theme" type="button" aria-label="切换深浅色"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20.6 14A9 9 0 0 1 10 3.4 9 9 0 1 0 20.6 14Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g></svg></button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="lead">
+      <p class="kicker">03　/　高性能推理与端侧硬件</p>
+      <h1>推理快了，<span>结果还可靠吗？</span></h1>
+      <p>我在三项工程里分别核对机器人的动作、交给视觉编码器的输入帧，以及分片计算后的注意力输出，再按各自的基线衡量加速。</p>
+    </div>
+    <article id="vla" class="feature" aria-labelledby="vla-title">
+      <div>
+        <p class="label">01　/　美的　·　VLA 推理加速</p>
+        <h2 id="vla-title">编译后，机器人的动作为什么变了？</h2>
+        <p>我在美的负责视觉语言动作模型的推理加速。直接使用 <code>torch.compile</code> 时，动作输出出现了精度偏移。相对未编译的原生推理，VLA 推理加速 3 倍。如何用同一份输入验证速度和动作精度？</p>
+        <div class="routes">
+          <a class="study-link" href="vla.html">看完整排查过程 →</a>
+          <a href="vla.html#profile">定位耗时</a>
+          <a href="vla.html#drift">追踪漂移</a>
+          <a href="vla.html#verify">验收动作</a>
+        </div>
+      </div>
+      <div class="vla-result">
+        <svg viewBox="0 0 170 160" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.6">
+            <path d="M8 114l76-38 77 38-77 38Z M8 120l76 38 77-38" opacity=".43"/>
+            <path d="M42 96l77 39M78 78l77 39M42 130l77-39M14 114l77-39" opacity=".15"/>
+            <path d="M26 109v10a28 13 0 0 0 56 0v-10" fill="var(--base)"/>
+            <ellipse cx="54" cy="109" rx="28" ry="13" fill="var(--base)"/>
+            <path d="M35 108l6-22h26l6 22a19 8 0 0 1-38 0Z" fill="var(--base)"/>
+            <path d="M45 90 26 46A12 12 0 0 1 48 36L66 81Z" fill="var(--base)"/>
+            <circle cx="54" cy="86" r="13" fill="var(--base)"/><circle cx="54" cy="86" r="6"/>
+            <path d="M36 29Q38 24 46 27L119 46 114 64 35 51Z" fill="var(--base)"/>
+            <circle cx="38" cy="40" r="14" fill="var(--base)"/><circle cx="38" cy="40" r="6"/>
+            <path d="M60 39l32 8M63 45l20 5" opacity=".6"/>
+            <path d="M105 53v22l10 6 10-6V53Z" fill="var(--base)"/>
+            <circle cx="115" cy="54" r="11" fill="var(--base)"/><circle cx="115" cy="54" r="4"/>
+            <path d="M112 79l-10 9v9l4 4M118 79l10 9v9l-4 4"/>
+            <path d="M104 111l11-6 11 6-11 6-11-6v10l11 6 11-6v-10m-11 6v10" fill="var(--base)"/>
+          </g>
+        </svg>
+        <div><strong>3×</strong><span>对比原生推理</span></div>
+      </div>
+    </article>
+    <div class="cases">
+      <article id="sensor" class="study" aria-labelledby="sensor-title">
+        <div class="study-top">
+          <div>
+            <p class="label">02　/　端侧硬件 · NVIDIA Thor</p>
+            <h2 id="sensor-title">Sensor to First Token</h2>
+          </div>
+          <div class="art" aria-hidden="true">
+            <svg viewBox="0 0 220 193">
+              <defs>
+                <pattern id="dots" x="5" y="3" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r=".72" stroke="none" fill="currentColor"/></pattern>
+              </defs>
+              <path d="M0 0h220v193H0z" opacity=".18" fill="url(#dots)" stroke="none"/>
+              <path d="M15 127l95 47 94-47-94-47zM15 135l95 47 94-47" class="ghost"/>
+              <path d="M31 118l79-39 79 39v10l-79 40-79-40Z" class="mid"/>
+              <path d="M110 157l79-39v10l-79 40Z" class="deep"/>
+              <path d="M31 118l79-39 79 39-79 39Z" class="light"/>
+              <path d="M50 119l47 23 24-12M61 114l36 18 14-7M120 145l48-24-25-12" class="wire"/>
+              <path d="M52 75l63-31 55 27v45l-63 31-55-27Z" class="mid"/>
+              <path d="M107 102l63-31v45l-63 31Z" class="deep"/>
+              <path d="M52 75l63-31 55 27-63 31Z" class="light"/>
+              <path d="M119 107l36-18M119 113l36-18M119 119l36-18M119 125l36-18" class="wire"/>
+              <path d="M73 45v26a38 19 0 0 0 76 0V45Z" class="mid"/>
+              <path d="M73 54a38 19 0 0 0 76 0M73 62a38 19 0 0 0 76 0" class="wire"/>
+              <ellipse cx="111" cy="45" rx="38" ry="19" class="light"/>
+              <ellipse cx="111" cy="45" rx="29" ry="14" class="deep"/>
+              <ellipse cx="111" cy="45" rx="20" ry="10" class="full"/>
+              <ellipse cx="106" cy="42" rx="8" ry="3.5" class="light"/>
+              <path d="M48 40v30l-23 12v21M170 25v32l22 11v31" class="flow"/>
+              <circle cx="25" cy="103" r="3" class="full"/><circle cx="192" cy="99" r="3" class="full"/>
+            </svg>
+          </div>
+        </div>
+        <p>相机传完一帧，视觉编码器为什么还在等？我把逐行转换前移到 FPGA，与采集并行，再把同一帧零拷贝交给 Thor。交付提前后，还要验证帧序和读写时机。</p>
+        <div class="outcome">
+          <span>传感器采集 → 首个 token</span>
+          <strong>1.00× → 约 0.60×</strong>
+          <span>原厂直通与在途处理的相对耗时。分段时序与长尾图使用示例数据。</span>
+        </div>
+        <div class="routes">
+          <a class="study-link" href="https://yunhe12x.github.io/sensor-to-token/">查看端侧工程 ↗</a>
+          <a href="https://yunhe12x.github.io/sensor-to-token/#timing">传感器对时</a>
+          <a href="https://yunhe12x.github.io/sensor-to-token/#architecture">FPGA 路径</a>
+          <a href="https://yunhe12x.github.io/sensor-to-token/#handoff">缓冲交接</a>
+        </div>
+      </article>
+      <article id="wavefill" class="study" aria-labelledby="wavefill-title">
+        <div class="study-top">
+          <div>
+            <p class="label">03　/　推理引擎 · RTX 5090</p>
+            <h2 id="wavefill-title">Wavefill</h2>
+          </div>
+          <div class="art" data-drawing="chip" aria-hidden="true"></div>
+        </div>
+        <p>智能体把一小段工具结果追加到长对话，GPU 为什么还有大量空闲？我在 NInfer 上沿 KV 维度拆分注意力计算，先核对合并误差，再从客户端复测。</p>
+        <div class="outcome">
+          <span>HTTP 发出请求 → 首个 token</span>
+          <strong>192 ms → 162 ms</strong>
+          <span>64k 历史追加 128 个 token。NInfer 与 Wavefill 各测三轮取中位数。</span>
+        </div>
+        <div class="routes">
+          <a class="study-link" href="#measure">对照请求实测 ↓</a>
+          <a href="#kernel">分片推演</a>
+          <a href="#verify">数值验证</a>
+          <a href="https://github.com/yunhe12x/wavefill">引擎源码 ↗</a>
+        </div>
+      </article>
+    </div>
+    <section id="measure" aria-labelledby="measure-title">
+      <div class="measure-head">
+        <div>
+          <span class="label">Wavefill　/　01　·　请求实测</span>
+          <h2 id="measure-title">追加越短，用户就少等越久吗？</h2>
+        </div>
+        <div class="choices" role="group" aria-label="追加 token 数">
+          <button type="button" data-length="128" aria-pressed="true">+128</button>
+          <button type="button" data-length="512" aria-pressed="false">+512</button>
+          <button type="button" data-length="4096" aria-pressed="false">+4096</button>
+        </div>
+      </div>
+      <p class="rig">RTX 5090 · Qwen3.8-27B NVFP4 · BF16 KV · 64k 起始历史 · 单请求 · 开前缀缓存 · 关闭投机解码</p>
+      <div class="board">
+        <div class="results" aria-live="polite" aria-atomic="true">
+          <div>
+            <h3>增量注意力内核</h3>
+            <div class="big" id="speedup">3.42×</div>
+            <p id="micro">3.63 → 1.06 ms</p>
+          </div>
+          <div>
+            <h3>HTTP 首 token 延迟降幅</h3>
+            <div class="big" id="reduction">15.6%</div>
+            <p id="http">192 → 162 ms</p>
+          </div>
+        </div>
+        <figure class="plot">
+          <figcaption>各引擎首 token 延迟中位数 <span>ms · 越短越快</span></figcaption>
+          <div id="bars"></div>
+          <details>
+            <summary>展开三轮原始计时</summary>
+            <table>
+              <caption class="sr">每轮请求的客户端计时，单位为毫秒</caption>
+              <thead><tr><th>引擎</th><th>第 1 轮</th><th>第 2 轮</th><th>第 3 轮</th></tr></thead>
+              <tbody id="times"></tbody>
+            </table>
+          </details>
+        </figure>
+      </div>
+      <noscript><p>表格与切换需要浏览器脚本。可直接查看下面的对照报告。</p></noscript>
+      <p class="reading" id="case-reading" aria-live="polite">追加 128 个 token 时，内核加速最明显。客户端约少等 30 ms。切换到 4096，看相对加速和省下的绝对时间是否一起变化。</p>
+      <p class="explain">两组变化都与上游 NInfer 比。微基准只计指定形状的注意力内核。HTTP 从客户端发出请求开始，包含模板、分词、缓存复用和其余模型计算。内核在不同层会反复执行，不能从一次请求里减掉一次内核耗时来估计服务开销。</p>
+      <p class="explain">切换追加长度时，图中每一项都来自实验记录。每个长度先预热一轮，再测三轮。不同引擎复用历史的粒度不同，显存配置也有限制。这个对照只回答单请求的等待时间，高并发下需要另测吞吐和尾延迟。</p>
+      <div class="links">
+        <a href="https://github.com/yunhe12x/wavefill/blob/main/docs/wavefill/engine-comparison.zh-CN.md">同条件实验报告 ↗</a>
+        <a href="https://github.com/yunhe12x/wavefill/tree/main/docs/wavefill/results/engine-compare">原始请求记录 ↗</a>
+        <a href="https://github.com/yunhe12x/wavefill/blob/main/docs/wavefill/results/agent_append_attention.txt">内核微基准 ↗</a>
+      </div>
+    </section>
+    <section id="kernel" aria-labelledby="kernel-title">
+      <span class="label">Wavefill　/　02　·　调度示意</span>
+      <h2 id="kernel-title">短查询为什么填不满一张卡？</h2>
+      <p class="explain">缓存里已有很长的上下文，新查询却只有几行。原版内核每 64 行查询、每个查询头分配一个线程块。24 个查询头、128 个新 token 只得到 48 个线程块。此处每个 SM 最多驻留一个块，170 个 SM 中有 122 个没有分到工作。</p>
+      <div class="board model">
+        <div>
+          <h3>每块查询沿 KV 方向拆成几份？</h3>
+          <div class="choices" role="group" aria-label="每个查询块的 KV 分片数">
+            <button type="button" data-shards="1" aria-pressed="true">1</button>
+            <button type="button" data-shards="2" aria-pressed="false">2</button>
+            <button type="button" data-shards="3" aria-pressed="false">3</button>
+            <button type="button" data-shards="4" aria-pressed="false">4</button>
+          </div>
+          <p class="equation">48 个查询块 × <span id="parts">1</span> 份 KV</p>
+          <p id="occupancy" aria-live="polite"></p>
+        </div>
+        <figure>
+          <figcaption>最后一波的 SM 分配 <span>每格代表一个 SM</span></figcaption>
+          <div id="sm-grid" aria-hidden="true"></div>
+          <p id="wave"></p>
+        </figure>
+      </div>
+      <p class="reading" id="schedule-reading" aria-live="polite">1 份 KV 只有 48 块，剩下的 SM 没有分到工作。逐步增加分片数，留意从第 3 份到第 4 份时发生的变化。</p>
+      <p class="explain">图中固定追加 128 个 token，假设 SM 可自由调度、各块等时。取 3 份时，理想化模型得到 144 / 170。实际程序按线程块簇调度。<a href="https://github.com/yunhe12x/wavefill/blob/main/docs/wavefill/technical-report.zh-CN.md">技术报告第 5 节</a>记录了 3 块一簇时可驻留 52 簇，任务占 48 / 52，约 92.3%。两个分母描述不同的资源，均不能直接读成实测 GPU 利用率。</p>
+      <div class="chain">
+        <article><h3>算法约束</h3><p>每一段 KV 独立计算局部最大值、指数和与未归一化输出。合并时先把各段缩放到同一个最大值，再累加并归一化。直接平均各段 softmax 会改变结果。</p></article>
+        <article><h3>运行时实现</h3><p>一个线程块簇共同完成一个查询块。分片通过分布式共享内存交换局部结果，按固定次序归约，避免额外的全局工作区和第二次内核启动。</p></article>
+        <article><h3>数值取舍</h3><p>FP16 累加时以每个局部块的最大值缩放，减少小概率下溢风险。全局缩放方案虽然更快，但会损失小概率项的精度，因此未采用。</p></article>
+      </div>
+      <div class="links"><a href="https://github.com/yunhe12x/wavefill/commit/f0248dbe">查看注意力改动 ↗</a><a href="https://yunhe12x.github.io/wavefill/#waves">进入 Wavefill 波次分析 ↗</a></div>
+    </section>
+    <section id="verify" aria-labelledby="verify-title">
+      <span class="label">Wavefill　/　03　·　数值验证</span>
+      <h2 id="verify-title">每一片都算对，为什么合起来会错？</h2>
+      <p class="explain">取一个只有两个键的注意力头，每个分片只有一个键。两片的 value 分别是 1 和 0，分数为 Δ 和 0。单独做 softmax，每一片的权重都为 1。直接平均局部输出总得到 0.5，原始分数的差异也跟着丢了。</p>
+      <div class="board merge">
+        <div>
+          <label for="score">两片分数差 Δ <output id="delta" for="score">2.0</output></label>
+          <input type="range" id="score" min="-8" max="8" step="0.5" value="2">
+          <p>构造输入 · 试试 Δ = 0，再移到两端。</p>
+          <p class="formula">m = max(Δ, 0)<br>a = exp(Δ − m)　b = exp(−m)</p>
+        </div>
+        <figure>
+          <figcaption>合并后输出 <span>单个标量 · 范围 0 至 1</span></figcaption>
+          <div class="compare"><span>统一归一化</span><div class="track"><div id="merge-bar" style="width:88.08%"></div></div><b id="correct">0.8808</b></div>
+          <div class="compare"><span>等权平均</span><div class="track"><div style="width:50%"></div></div><b>0.5000</b></div>
+          <p class="formula" id="weights">a / (a + b) = 1.0000 / (1.0000 + 0.1353)</p>
+          <p id="merge-note" aria-live="polite">绝对误差 0.3808。第一片应有更高权重。</p>
+        </figure>
+      </div>
+      <p class="explain">真实分片有多行。每片保留局部最大值 mᵢ、指数和 lᵢ 与未归一化输出 uᵢ。合并时取 m = max(mᵢ)，把每片的 lᵢ 和 uᵢ 都乘 exp(mᵢ − m)，最后用缩放后的输出总和除以指数总和。这个反例只验合并公式，还要验证实际内核的舍入和同步。</p>
+      <p class="explain">我先对照 FP64 参考实现，再检查同步和访存，最后回到客户端的首 token 计时。技术报告记录了 611 个数值用例，覆盖不对齐起点、尾块与 CUDA Graph 回放。BF16 KV 的相对 L2 误差均值从 1.562 × 10⁻³ 变为 1.586 × 10⁻³，通过既定阈值。另有 48 次 compute-sanitizer 检查，验证范围限于已测配置。</p>
+      <div class="links"><a href="https://github.com/yunhe12x/wavefill/blob/main/docs/wavefill/technical-report.zh-CN.md">验证与否决方案 ↗</a><a href="https://github.com/yunhe12x/wavefill/blob/main/tools/wavefill/engine-compare/bench_engines.py">复现实验脚本 ↗</a><a href="https://yunhe12x.github.io/wavefill/">Wavefill 原项目与影片 ↗</a></div>
+    </section>
+  </main>
+  <footer class="end wrap"><a href="../../#inference">← 全部工程</a><a href="#vla">回到美的 VLA ↑</a><a href="https://yunhe12x.github.io/agentic-systems-fieldnotes/#case">下一个问题 · 工具超时还能重发吗？ →</a></footer>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const byId = id => document.getElementById(id);
+      const explanations = {
+        128: '这组内核加速最明显。切换到 4096，看相对加速和省下的绝对时间是否一起变化。',
+        512: '内核加速比下降，客户端相对降幅仍接近追加 128 时的水平。',
+        4096: '三组里这组内核加速比最低。基准请求本身更长，绝对节省的时间却更多。'
+      };
+      const waves = [
+        byId('schedule-reading').textContent,
+        '2 份得到 96 块，仍在一波内。每块只处理一半历史，同时新增两片之间的合并开销。',
+        '3 份得到 144 块，一波能放下。只看这个简化示意，下一次增加分片会越过 170 块的边界。',
+        '4 份得到 192 块，最后 22 块要单独等一波。单块工作量也在变小，是否更快需要回到内核计时。'
+      ];
+      function readMeasurement(length) {
+        const {timesMs} = measurements[length];
+        const median = a => [...a].sort((x, y) => x - y)[1];
+        const saved = median(timesMs.NInfer) - median(timesMs.Wavefill);
+        byId('case-reading').textContent = '追加 ' + length + ' 个 token 时，客户端首 token 延迟中位数下降 ' + saved.toFixed(2) + ' ms。' + explanations[length];
+      }
+      if (typeof measurements !== 'undefined') {
+        readMeasurement(document.querySelector('[data-length][aria-pressed=true]').dataset.length);
+        document.querySelectorAll('[data-length]').forEach(btn => btn.addEventListener('click', () => readMeasurement(btn.dataset.length)));
+      }
+      document.querySelectorAll('[data-shards]').forEach(btn => btn.addEventListener('click', () => {
+        byId('schedule-reading').textContent = waves[Number(btn.dataset.shards)-1];
+      }));
+      function merge() {
+        const d = byId('score').valueAsNumber, m = Math.max(d, 0);
+        const a = Math.exp(d - m), b = Math.exp(-m), value = a / (a + b);
+        byId('delta').textContent = d.toFixed(1);
+        byId('correct').textContent = value.toFixed(4);
+        byId('merge-bar').style.width = value * 100 + '%';
+        byId('weights').textContent = 'a / (a + b) ≈ ' + a.toFixed(4) + ' / (' + a.toFixed(4) + ' + ' + b.toFixed(4) + ')';
+        byId('merge-note').textContent = '绝对误差 ' + Math.abs(value - .5).toFixed(4) + '。' + (d === 0 ? '两片刚好等权，单测只覆盖这个输入会漏掉错误。' : d > 0 ? '第一片应有更高权重。' : '第二片应有更高权重。');
+      }
+      byId('score').addEventListener('input', merge);
+      merge();
+    });
+  </script>
+</body>
+</html>
