@@ -11,7 +11,7 @@
 | 首页锚点 | 主要问题 | 主页面 |
 |---|---|---|
 | [#training](index.html#training) | 从提交作业到第一次更新，怎样调度集群和验证梯度？ | [GPU 集群与研究作业](https://yunhe12x.github.io/training-systems-fieldnotes/systems/cluster.html) · [训练系统 101](https://yunhe12x.github.io/training-systems-fieldnotes/systems/training-101.html) · [框架源码](https://yunhe12x.github.io/training-systems-fieldnotes/systems/sources.html) |
-| [#post-training](index.html#post-training) | 什么样的样本可用于策略更新？ | [击球决策](https://yunhe12x.github.io/post-training-101/?lang=zh#multimodal) · [双臂插接](https://yunhe12x.github.io/post-training-101/?lang=zh#robotics) |
+| [#post-training](index.html#post-training) | 什么样的样本可用于策略更新？ | [击球决策](https://yunhe12x.github.io/post-training-101/?lang=zh#multimodal) · [双臂插接](https://yunhe12x.github.io/post-training-101/?lang=zh#robotics) · [RLPD 源码](https://yunhe12x.github.io/post-training-101/?lang=zh#rlpd) |
 | [#inference](index.html#inference) | 动作、输入帧和注意力输出各自怎么验收？ | [美的 VLA 推理 3×](systems/inference/vla.html) · [端侧硬件](systems/inference/index.html#sensor) · [Wavefill](systems/inference/index.html#measure) |
 | [#agent-runtime](index.html#agent-runtime) | 检修报告没收到，哪一步能重做？ | [企业智能体案例](https://yunhe12x.github.io/agentic-systems-fieldnotes/#case) · [检修排查](https://yunhe12x.github.io/agentic-systems-fieldnotes/#investigation) |
 
