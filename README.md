@@ -1,8 +1,8 @@
 # 周涵韬 · AI Systems Engineer
 
-[个人主页](https://yunhe12x.github.io/haokun12x.github.io/) · [公开简历](https://yunhe12x.github.io/haokun12x.github.io/resume/)
+[个人主页](https://yunhe12x.github.io/) · [公开简历](https://yunhe12x.github.io/resume/)
 
-本站是静态入口，直接使用 HTML、CSS 和 JavaScript。项目名仍为 `haokun12x.github.io`，发布在 `yunhe12x.github.io` 的项目子路径下。站内文件用相对路径，独立专题使用各自的 Pages 地址。
+本站是静态入口，直接使用 HTML、CSS 和 JavaScript。主页发布在 https://yunhe12x.github.io/。站内文件用相对路径，独立专题使用各自的 Pages 地址。
 
 ![个人主页与四个工程入口](assets/portfolio.png)
 
