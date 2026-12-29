@@ -1,0 +1,14 @@
+body{--bg:#081318;--ink:#ecf7f6;--muted:#aac2c4;--line:#27424a;--accent:#74ebc4}
+h1{font-size:clamp(38px,4.4vw,62px);font-weight:900}
+.terminal{padding:5%;background:#0e2229;border:1px solid #41716b;box-shadow:7px 7px #15373a;font:15px/2 Consolas,"Microsoft YaHei",monospace}
+.bar,label{color:var(--accent)}
+.screen{display:grid;grid-template-columns:46% 1fr;align-items:center;gap:6%;margin:24px 0}
+.scan{text-align:center;border:1px solid #386361;color:#96bcbc;background:repeating-linear-gradient(#17323a 0 1px,transparent 1px 24px),repeating-linear-gradient(90deg,#17323a 0 1px,transparent 1px 24px);padding:6%}
+svg{display:block;width:100%;filter:drop-shadow(0 0 15px #66ffd331)}
+.stats b,label b{float:right}
+hr{border:0;border-top:1px dashed #537579}
+strong,output{display:block;font-size:clamp(20px,3vw,38px);line-height:1.2;font-weight:bold}
+output{color:#ffc36e}
+input{width:100%;accent-color:var(--accent);cursor:pointer;margin:10px 0}
+aside{color:var(--muted);font-size:12px}
+@media(max-width:540px){.terminal{font-size:12px}.screen{gap:4%}.bar small{font-size:10px}}

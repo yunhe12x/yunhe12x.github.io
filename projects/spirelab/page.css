@@ -1,0 +1,8 @@
+body{--bg:#10141d;--ink:#fff2cf;--muted:#c0c5ce;--line:#41404a;--accent:#edc278;background:radial-gradient(ellipse at 70% 28%,#343344,transparent 62%),var(--bg)}
+h1{font-family:Georgia,serif;letter-spacing:-.04em;font-size:clamp(52px,7vw,102px)}
+.tabs{display:flex;justify-content:space-between;gap:4px;font-size:clamp(12px,1.4vw,16px)}
+button{padding:7px 2%;color:var(--muted);border-bottom:2px solid transparent}
+[aria-pressed=true]{color:var(--accent);border-color:currentColor}
+img{width:100%;display:block;border:1px solid #af905f;box-shadow:0 15px 40px #0006;margin:14px 0}
+.bar a{color:var(--accent);white-space:nowrap}
+.primary{clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}

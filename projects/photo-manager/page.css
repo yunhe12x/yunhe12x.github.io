@@ -1,0 +1,9 @@
+body{--bg:#f6f4ec;--ink:#1d322b;--muted:#475950;--line:#c9d0c4;--accent:#995028}
+h1{font-family:Georgia,serif;font-weight:400;font-size:clamp(60px,7.4vw,106px)}
+.desk{background:#fffef9;padding:4%;box-shadow:0 22px 48px #473a2315;transform:rotate(-1deg)}
+.pair{display:flex;gap:2%;margin:18px 0}
+.pair button,.pair figure{flex:1;min-width:0;margin:0;font:13px Consolas,monospace}
+canvas{width:100%;display:block;margin-bottom:10px}
+button:hover canvas{outline:3px solid var(--accent);outline-offset:3px}
+#reset{color:var(--accent);white-space:nowrap}
+@media(max-width:900px){h1{font-size:clamp(40px,11vw,72px)}.desk{transform:none}}

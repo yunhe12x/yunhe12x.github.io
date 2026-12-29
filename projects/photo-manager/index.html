@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo Manager · Hantao Zhou</title><meta name="description" content="从一组连拍里挑出最喜欢的一张。在本机浏览电脑或 NAS 上的照片，原片留在原目录。">
+<link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="page.css">
+<body><div class="wrap">
+<nav><a href="../../">← Hantao Zhou</a><a href="https://github.com/yunhe12x/photo-manager">GitHub ↗</a></nav>
+<main><header><small>LOCAL LIBRARY　/　RUST　+　AXUM</small><h1>Photo Manager</h1><p>从一组连拍里挑出最喜欢的一张。在本机浏览电脑或 NAS 上的照片，原片留在原目录。</p>
+<div class="actions"><a class="primary" href="https://github.com/yunhe12x/photo-manager#安装与首次使用">安装指南 ↗</a><a href="https://github.com/yunhe12x/photo-manager#readme">使用说明 ↗</a></div></header>
+
+<div class="desk">
+<div class="bar"><b>擂台排位　/　山间日出</b><output></output></div>
+<div class="pair"></div>
+<div class="bar"><span id="hint">点击更喜欢的一幅，或按 ← →</span><button id="reset">重新比较 ↻</button></div>
+</div></main>
+<section><article><small>01 /</small><h2>本地建库</h2><p>扫描目录生成索引和预览，按日期、相机或星级筛选。基础功能无需账号，支持 Windows、macOS 和 Linux。</p></article><article><small>02 /</small><h2>减少重复判断</h2><p>Ford–Johnson 排序复用已有比较结果。排完 10 张不同照片，最坏需要 22 次比较。上方用三幅生成插画演示选择过程。</p></article><article><small>03 /</small><h2>可恢复的去重</h2><p>隔离前重新核对文件大小和 BLAKE3 摘要，保存原路径以便恢复。淘汰只做标记，画面相似的连拍会保留。</p></article></section>
+<footer><a href="../../resume/">← 回到简历</a><a href="https://github.com/yunhe12x/photo-manager/issues">反馈问题 ↗</a></footer>
+</div><script src="demo.js"></script></body></html>
